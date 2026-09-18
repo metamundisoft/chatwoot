@@ -41,6 +41,32 @@ describe Messages::MessageBuilder do
       end
     end
 
+    context 'when a message with the same source_id already exists but with different content' do
+      let(:params) do
+        ActionController::Parameters.new({
+                                           content: 'original text',
+                                           source_id: 'WAID:edited-source-id'
+                                         })
+      end
+      let(:edited_params) do
+        ActionController::Parameters.new({
+                                           content: 'edited text',
+                                           source_id: 'WAID:edited-source-id'
+                                         })
+      end
+
+      it 'updates the existing message content instead of ignoring the edit' do
+        first_message = described_class.new(user, conversation, params).perform
+
+        expect do
+          described_class.new(user, conversation, edited_params).perform
+        end.not_to change(conversation.messages, :count)
+
+        first_message.reload
+        expect(first_message.content).to eq 'edited text'
+      end
+    end
+
     context 'when source_id is blank' do
       it 'creates a new message every time (no false-positive dedup)' do
         expect do

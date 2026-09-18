@@ -22,7 +22,7 @@ class Messages::MessageBuilder
 
   def perform
     existing_message = find_existing_message_by_source_id
-    return existing_message if existing_message
+    return apply_edit_if_content_changed(existing_message) if existing_message
 
     @message = @conversation.messages.build(message_params)
     process_attachments
@@ -147,6 +147,25 @@ class Messages::MessageBuilder
     return nil if source_id.blank?
 
     @conversation.messages.find_by(source_id: source_id)
+  end
+
+  # WhatsApp (via Baileys/Evolution) reuses o mesmo WAID quando o contato edita
+  # uma mensagem já enviada — não existe um evento de "edição" separado, só um
+  # reenvio do mesmo source_id com o conteúdo novo. Sem isso, o guard acima
+  # (find_existing_message_by_source_id) devolvia a mensagem antiga sem tocar
+  # nela, então a edição nunca chegava ao agente. Só atualizamos o content: se
+  # for um reenvio idêntico (retry de webhook, o caso original do dedup fix),
+  # isso é um no-op e nenhum evento de update é disparado.
+  def apply_edit_if_content_changed(existing_message)
+    # Se um agente já apagou essa mensagem manualmente, um webhook atrasado
+    # com o conteúdo editado não deve "ressuscitá-la".
+    return existing_message if existing_message.deleted
+
+    new_content = @params[:content]
+    return existing_message if new_content.blank? || new_content == existing_message.content
+
+    existing_message.update!(content: new_content)
+    existing_message
   end
 
   def message_params
