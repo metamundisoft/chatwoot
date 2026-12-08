@@ -1,0 +1,118 @@
+# Compose do ChatMundi (Chatwoot) em DEVELOPMENT — VPS 76.13.81.140.
+#
+# Reproduz /opt/crmundi/chatmundi/docker-compose.yml trocando apenas a origem da
+# imagem: em vez de `build: ./repo`, rails e sidekiq usam a imagem publicada no
+# GHCR pela esteira (variável CHATWOOT_IMAGE, exportada pelo deploy).
+#
+# A esteira grava este arquivo como /opt/crmundi/chatmundi/docker-compose.ci.yml
+# e sempre roda com `-p chatmundi` (mesmo projeto do compose antigo), para que
+# containers, rede e volumes nomeados sejam os MESMOS. Mudar o nome do projeto
+# criaria volumes novos (postgres vazio) e containers duplicados.
+#
+# Sem segredos aqui: os valores vêm do .env que fica na VPS, ao lado deste arquivo.
+
+services:
+  chatmundi-postgres:
+    image: pgvector/pgvector:pg16
+    container_name: crmundi-dev-chatmundi-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${CHATMUNDI_POSTGRES_DB}
+      POSTGRES_USER: ${CHATMUNDI_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${CHATMUNDI_POSTGRES_PASSWORD}
+    volumes:
+      - chatmundi_postgres_data:/var/lib/postgresql/data
+    networks:
+      - chatmundi-internal
+
+  chatmundi-redis:
+    image: redis:7-alpine
+    container_name: crmundi-dev-chatmundi-redis
+    restart: unless-stopped
+    command: redis-server --requirepass ${CHATMUNDI_REDIS_PASSWORD}
+    volumes:
+      - chatmundi_redis_data:/data
+    networks:
+      - chatmundi-internal
+
+  chatmundi-rails:
+    image: ${CHATWOOT_IMAGE:?defina CHATWOOT_IMAGE}
+    container_name: crmundi-dev-chatmundi-rails
+    restart: unless-stopped
+    depends_on:
+      - chatmundi-postgres
+      - chatmundi-redis
+    env_file:
+      - .env
+    environment:
+      RAILS_ENV: production
+      NODE_ENV: production
+      INSTALLATION_ENV: docker
+
+      FRONTEND_URL: https://chat-dev.crmundi.com.br
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+
+      POSTGRES_HOST: chatmundi-postgres
+      POSTGRES_DATABASE: ${CHATMUNDI_POSTGRES_DB}
+      POSTGRES_USERNAME: ${CHATMUNDI_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${CHATMUNDI_POSTGRES_PASSWORD}
+
+      REDIS_URL: redis://:${CHATMUNDI_REDIS_PASSWORD}@chatmundi-redis:6379
+
+      ACTIVE_STORAGE_SERVICE: local
+      RAILS_LOG_TO_STDOUT: "true"
+      ENABLE_ACCOUNT_SIGNUP: "true"
+      FORCE_SSL: "false"
+    command: bundle exec rails s -p 3000 -b 0.0.0.0
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./volumes/storage:/app/storage
+    networks:
+      - chatmundi-internal
+      - wordpress_default
+
+  chatmundi-sidekiq:
+    image: ${CHATWOOT_IMAGE:?defina CHATWOOT_IMAGE}
+    container_name: crmundi-dev-chatmundi-sidekiq
+    restart: unless-stopped
+    depends_on:
+      - chatmundi-postgres
+      - chatmundi-redis
+      - chatmundi-rails
+    env_file:
+      - .env
+    environment:
+      RAILS_ENV: production
+      NODE_ENV: production
+      INSTALLATION_ENV: docker
+
+      FRONTEND_URL: https://chat-dev.crmundi.com.br
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+
+      POSTGRES_HOST: chatmundi-postgres
+      POSTGRES_DATABASE: ${CHATMUNDI_POSTGRES_DB}
+      POSTGRES_USERNAME: ${CHATMUNDI_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${CHATMUNDI_POSTGRES_PASSWORD}
+
+      REDIS_URL: redis://:${CHATMUNDI_REDIS_PASSWORD}@chatmundi-redis:6379
+
+      ACTIVE_STORAGE_SERVICE: local
+      RAILS_LOG_TO_STDOUT: "true"
+    command: bundle exec sidekiq -C config/sidekiq.yml
+    volumes:
+      - ./volumes/storage:/app/storage
+    networks:
+      - chatmundi-internal
+
+networks:
+  chatmundi-internal:
+    name: crmundi-dev-chatmundi-internal
+    driver: bridge
+
+  wordpress_default:
+    external: true
+
+volumes:
+  chatmundi_postgres_data:
+  chatmundi_redis_data:
