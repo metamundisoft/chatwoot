@@ -6,6 +6,8 @@ on:
 
 jobs:
   auto-assign:
+    # Fork ChatMundi: workflow herdado do upstream, só roda no repositório oficial.
+    if: github.repository == 'chatwoot/chatwoot'
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write
