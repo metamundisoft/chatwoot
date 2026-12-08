@@ -13,6 +13,8 @@ permissions:
 
 jobs:
   test:
+    # Fork ChatMundi: workflow herdado do upstream, só roda no repositório oficial.
+    if: github.repository == 'chatwoot/chatwoot'
     runs-on: ubuntu-22.04
 
     steps:

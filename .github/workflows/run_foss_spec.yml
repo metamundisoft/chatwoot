@@ -12,6 +12,8 @@ on:
 jobs:
   # Separate linting jobs for faster feedback
   lint-backend:
+    # Fork ChatMundi: workflow herdado do upstream, só roda no repositório oficial.
+    if: github.repository == 'chatwoot/chatwoot'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +24,8 @@ jobs:
         run: bundle exec rubocop --parallel
 
   lint-frontend:
+    # Fork ChatMundi: workflow herdado do upstream, só roda no repositório oficial.
+    if: github.repository == 'chatwoot/chatwoot'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,6 +41,8 @@ jobs:
 
   # Frontend tests run in parallel with backend
   frontend-tests:
+    # Fork ChatMundi: workflow herdado do upstream, só roda no repositório oficial.
+    if: github.repository == 'chatwoot/chatwoot'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +58,8 @@ jobs:
 
   # Backend tests with parallelization
   backend-tests:
+    # Fork ChatMundi: workflow herdado do upstream, só roda no repositório oficial.
+    if: github.repository == 'chatwoot/chatwoot'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
