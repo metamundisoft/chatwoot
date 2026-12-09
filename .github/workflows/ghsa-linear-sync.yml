@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   sync:
+    # Fork ChatMundi: workflow herdado do upstream, só roda no repositório oficial.
+    if: github.repository == 'chatwoot/chatwoot'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,51 @@
+# Compose do ChatMundi (Chatwoot) em PRODUCTION — VPS 69.62.88.179.
+#
+# Reproduz /root/crmundi-agents/chatmundi-docker/docker-compose.prod.yml trocando
+# apenas a origem da imagem: em vez de dois `build: .` (um por serviço), rails e
+# sidekiq usam a MESMA imagem publicada no GHCR (variável CHATWOOT_IMAGE).
+#
+# A esteira grava este arquivo como
+# /root/crmundi-agents/chatmundi-docker/docker-compose.ci.yml e sempre roda com
+# `-p chatmundi-docker` (mesmo projeto do compose antigo), para não duplicar
+# containers. Postgres e Redis NÃO são deste compose: ficam na stack do Chatwoot
+# original e são alcançados pela rede externa `chatwoot_default`.
+#
+# Rails publica em 127.0.0.1:3001 (o 3000 do host é de outro serviço).
+# Sem segredos aqui: os valores vêm do .env que fica na VPS, ao lado deste arquivo.
+
+services:
+  chatmundi-rails:
+    image: ${CHATWOOT_IMAGE:?defina CHATWOOT_IMAGE}
+    container_name: chatmundi-rails
+    restart: always
+    env_file:
+      - .env
+    command: bundle exec rails s -b 0.0.0.0 -p 3000
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - /root/crmundi-agents/chatmundi/storage:/app/storage
+    networks:
+      - chatwoot_default
+      - n8n_evolution_net
+
+  chatmundi-sidekiq:
+    image: ${CHATWOOT_IMAGE:?defina CHATWOOT_IMAGE}
+    container_name: chatmundi-sidekiq-docker
+    restart: always
+    env_file:
+      - .env
+    command: bundle exec sidekiq -e production -C config/sidekiq.yml
+    volumes:
+      - /root/crmundi-agents/chatmundi/storage:/app/storage
+    networks:
+      - chatwoot_default
+      - n8n_evolution_net
+
+networks:
+  chatwoot_default:
+    external: true
+
+  n8n_evolution_net:
+    external: true
+    name: n8n-evolution_crmundi_net
