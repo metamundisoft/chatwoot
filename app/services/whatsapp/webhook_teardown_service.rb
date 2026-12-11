@@ -11,6 +11,14 @@ class Whatsapp::WebhookTeardownService
     handle_webhook_teardown_error(e)
   end
 
+  # Unlike #perform (used on channel destroy), raises so API callers know the
+  # webhook was not unregistered.
+  def perform!
+    raise ArgumentError, 'Webhook teardown not applicable for this channel' unless should_teardown_webhook?
+
+    teardown_webhook
+  end
+
   private
 
   def should_teardown_webhook?
