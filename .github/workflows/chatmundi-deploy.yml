@@ -1,0 +1,126 @@
+# Deploy do ChatMundi numa VPS via SSH.
+#
+# Chamado pelo chatmundi-build.yml após o build, ou à mão (Actions → "ChatMundi -
+# deploy" → Run workflow) para redeploy/rollback de uma imagem já publicada.
+# No disparo manual escolha a branch do ambiente: o environment `development`
+# só aceita chatmundi-develop e o `production` só aceita chatmundi-prod.
+#
+# Secrets (de cada environment): SSH_KEY, SSH_HOST, SSH_USER, KNOWN_HOSTS.
+name: ChatMundi - deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: development ou production
+        required: true
+        type: string
+      image:
+        description: Imagem completa (ghcr.io/metamundisoft/chatwoot:<tag>)
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Ambiente
+        required: true
+        type: choice
+        options:
+          - development
+          - production
+      image:
+        description: "Imagem completa, ex.: ghcr.io/metamundisoft/chatwoot:dev-abc1234"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy em ${{ inputs.environment }}
+    if: github.repository == 'metamundisoft/chatwoot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ inputs.environment }}
+    # Um deploy por ambiente por vez; o próximo espera (não cancela o que está rodando).
+    concurrency:
+      group: chatmundi-deploy-${{ inputs.environment }}
+      cancel-in-progress: false
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      IMAGE: ${{ inputs.image }}
+    steps:
+      - name: Valida entrada e define destino
+        id: target
+        run: |
+          # Só imagens do nosso repositório no GHCR (o input manual vai parar num shell remoto).
+          if ! [[ "$IMAGE" =~ ^ghcr\.io/metamundisoft/chatwoot:(dev|prod)-[0-9a-f]{7,40}$ ]]; then
+            echo "::error::imagem inválida: $IMAGE (esperado ghcr.io/metamundisoft/chatwoot:{dev|prod}-<sha>)"
+            exit 1
+          fi
+          # Diretório, projeto compose e porta do rails IGUAIS aos do compose antigo de cada VPS.
+          case "$ENVIRONMENT" in
+            development)
+              dir=/opt/crmundi/chatmundi; project=chatmundi; port=3000; compose=deploy/dev/docker-compose.yml ;;
+            production)
+              dir=/root/crmundi-agents/chatmundi-docker; project=chatmundi-docker; port=3001; compose=deploy/prod/docker-compose.yml ;;
+            *)
+              echo "::error::ambiente inválido: $ENVIRONMENT"; exit 1 ;;
+          esac
+          {
+            echo "dir=$dir"
+            echo "project=$project"
+            echo "port=$port"
+            echo "compose=$compose"
+          } >> "$GITHUB_OUTPUT"
+          echo "Deploy de \`$IMAGE\` em **$ENVIRONMENT** ($dir)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configura SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Envia compose e script para a VPS
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          DIR: ${{ steps.target.outputs.dir }}
+          COMPOSE: ${{ steps.target.outputs.compose }}
+        run: |
+          ssh_vps() {
+            ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ConnectTimeout=20 \
+              "$SSH_USER@$SSH_HOST" "$@"
+          }
+          # Nome novo (docker-compose.ci.yml): o compose antigo da VPS fica intacto.
+          ssh_vps "cat > '$DIR/docker-compose.ci.yml'" < "$COMPOSE"
+          ssh_vps "cat > '$DIR/.chatmundi-deploy.sh'" < deploy/remote-deploy.sh
+
+      - name: Pull, migrations, up e healthcheck
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          DIR: ${{ steps.target.outputs.dir }}
+          PROJECT: ${{ steps.target.outputs.project }}
+          PORT: ${{ steps.target.outputs.port }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ConnectTimeout=20 \
+            -o ServerAliveInterval=30 \
+            "$SSH_USER@$SSH_HOST" \
+            "bash '$DIR/.chatmundi-deploy.sh' '$DIR' '$PROJECT' '$IMAGE' '$PORT'" < /dev/null
+
+      - name: Remove chave SSH
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

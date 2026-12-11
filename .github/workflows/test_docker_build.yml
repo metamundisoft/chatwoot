@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   test-build:
+    # Fork ChatMundi: workflow herdado do upstream, só roda no repositório oficial.
+    if: github.repository == 'chatwoot/chatwoot'
     strategy:
       fail-fast: false
       matrix:
