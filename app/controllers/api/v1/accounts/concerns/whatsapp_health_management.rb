@@ -2,9 +2,9 @@ module Api::V1::Accounts::Concerns::WhatsappHealthManagement
   extend ActiveSupport::Concern
 
   included do
-    skip_before_action :check_authorization, only: [:health, :register_webhook]
-    before_action :check_admin_authorization?, only: [:register_webhook]
-    before_action :validate_whatsapp_cloud_channel, only: [:health, :register_webhook]
+    skip_before_action :check_authorization, only: [:health, :register_webhook, :unregister_webhook]
+    before_action :check_admin_authorization?, only: [:register_webhook, :unregister_webhook]
+    before_action :validate_whatsapp_cloud_channel, only: [:health, :register_webhook, :unregister_webhook]
   end
 
   def sync_templates
@@ -30,6 +30,15 @@ module Api::V1::Accounts::Concerns::WhatsappHealthManagement
     render json: { message: 'Webhook registered successfully' }, status: :ok
   rescue StandardError => e
     Rails.logger.error "[INBOX WEBHOOK] Webhook registration failed: #{e.message}"
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def unregister_webhook
+    Whatsapp::WebhookTeardownService.new(@inbox.channel).perform!
+
+    render json: { message: 'Webhook unregistered successfully' }, status: :ok
+  rescue StandardError => e
+    Rails.logger.error "[INBOX WEBHOOK] Webhook unregistration failed: #{e.message}"
     render json: { error: e.message }, status: :unprocessable_entity
   end
 

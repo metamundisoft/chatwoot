@@ -81,4 +81,52 @@ RSpec.describe Whatsapp::WebhookTeardownService do
       end
     end
   end
+
+  describe '#perform!' do
+    let(:channel) { create(:channel_whatsapp, validate_provider_config: false, sync_templates: false) }
+    let(:service) { described_class.new(channel) }
+
+    context 'when channel is whatsapp_cloud with embedded_signup' do
+      let(:api_client) { instance_double(Whatsapp::FacebookApiClient) }
+
+      before do
+        allow(channel).to receive(:setup_webhooks).and_return(true)
+        channel.update!(
+          provider: 'whatsapp_cloud',
+          provider_config: {
+            'source' => 'embedded_signup',
+            'business_account_id' => 'test_waba_id',
+            'api_key' => 'test_api_key'
+          }
+        )
+        allow(Whatsapp::FacebookApiClient).to receive(:new).with('test_api_key').and_return(api_client)
+      end
+
+      it 'unsubscribes the WABA webhook' do
+        allow(api_client).to receive(:unsubscribe_waba_webhook).with('test_waba_id')
+
+        service.perform!
+
+        expect(api_client).to have_received(:unsubscribe_waba_webhook).with('test_waba_id')
+      end
+
+      it 'raises when the Facebook API call fails' do
+        allow(api_client).to receive(:unsubscribe_waba_webhook).and_raise(StandardError, 'Webhook unsubscription failed')
+
+        expect { service.perform! }.to raise_error(StandardError, 'Webhook unsubscription failed')
+      end
+    end
+
+    context 'when teardown is not applicable' do
+      before do
+        channel.update!(provider: 'whatsapp_cloud', provider_config: { 'source' => 'manual' })
+      end
+
+      it 'raises without calling the Facebook API' do
+        expect(Whatsapp::FacebookApiClient).not_to receive(:new)
+
+        expect { service.perform! }.to raise_error(ArgumentError, 'Webhook teardown not applicable for this channel')
+      end
+    end
+  end
 end

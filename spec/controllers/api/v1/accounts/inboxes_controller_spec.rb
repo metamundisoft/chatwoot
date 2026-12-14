@@ -1248,4 +1248,92 @@ RSpec.describe 'Inboxes API', type: :request do
       end
     end
   end
+
+  describe 'POST /api/v1/accounts/{account.id}/inboxes/{inbox.id}/unregister_webhook' do
+    let(:whatsapp_channel) do
+      create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', sync_templates: false, validate_provider_config: false)
+    end
+    let(:whatsapp_inbox) { create(:inbox, account: account, channel: whatsapp_channel) }
+    let(:non_whatsapp_inbox) { create(:inbox, account: account) }
+    let(:teardown_service) { instance_double(Whatsapp::WebhookTeardownService) }
+
+    before do
+      allow(Whatsapp::WebhookTeardownService).to receive(:new).and_return(teardown_service)
+      allow(teardown_service).to receive(:perform!)
+    end
+
+    context 'when it is an unauthenticated user' do
+      it 'returns unauthorized' do
+        post "/api/v1/accounts/#{account.id}/inboxes/#{whatsapp_inbox.id}/unregister_webhook"
+
+        expect(response).to have_http_status(:unauthorized)
+      end
+    end
+
+    context 'when it is an authenticated user' do
+      context 'with WhatsApp Cloud inbox' do
+        it 'unregisters the webhook for administrator keeping inbox and channel' do
+          expect(Whatsapp::WebhookTeardownService).to receive(:new).with(whatsapp_channel).and_return(teardown_service)
+          expect(teardown_service).to receive(:perform!)
+
+          post "/api/v1/accounts/#{account.id}/inboxes/#{whatsapp_inbox.id}/unregister_webhook",
+               headers: admin.create_new_auth_token,
+               as: :json
+
+          expect(response).to have_http_status(:success)
+          expect(response.parsed_body['message']).to eq('Webhook unregistered successfully')
+          expect(Inbox.exists?(whatsapp_inbox.id)).to be(true)
+          expect(Channel::Whatsapp.exists?(whatsapp_channel.id)).to be(true)
+        end
+
+        it 'returns unauthorized for agent even with inbox access' do
+          create(:inbox_member, user: agent, inbox: whatsapp_inbox)
+
+          post "/api/v1/accounts/#{account.id}/inboxes/#{whatsapp_inbox.id}/unregister_webhook",
+               headers: agent.create_new_auth_token,
+               as: :json
+
+          expect(response).to have_http_status(:unauthorized)
+          expect(teardown_service).not_to have_received(:perform!)
+        end
+
+        it 'returns unprocessable entity when teardown fails' do
+          allow(teardown_service).to receive(:perform!).and_raise(StandardError, 'Webhook unsubscription failed')
+
+          post "/api/v1/accounts/#{account.id}/inboxes/#{whatsapp_inbox.id}/unregister_webhook",
+               headers: admin.create_new_auth_token,
+               as: :json
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response.parsed_body['error']).to include('Webhook unsubscription failed')
+        end
+      end
+
+      context 'with non-WhatsApp inbox' do
+        it 'returns bad request error for administrator' do
+          post "/api/v1/accounts/#{account.id}/inboxes/#{non_whatsapp_inbox.id}/unregister_webhook",
+               headers: admin.create_new_auth_token,
+               as: :json
+
+          expect(response).to have_http_status(:bad_request)
+          expect(teardown_service).not_to have_received(:perform!)
+        end
+      end
+
+      context 'with WhatsApp non-cloud inbox' do
+        let(:whatsapp_default_channel) do
+          create(:channel_whatsapp, account: account, provider: 'default', sync_templates: false, validate_provider_config: false)
+        end
+        let(:whatsapp_default_inbox) { create(:inbox, account: account, channel: whatsapp_default_channel) }
+
+        it 'returns bad request error for non-cloud provider' do
+          post "/api/v1/accounts/#{account.id}/inboxes/#{whatsapp_default_inbox.id}/unregister_webhook",
+               headers: admin.create_new_auth_token,
+               as: :json
+
+          expect(response).to have_http_status(:bad_request)
+        end
+      end
+    end
+  end
 end
