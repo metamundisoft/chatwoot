@@ -87,6 +87,17 @@
       "AGENT_ANSWERED": "{agentName} respondeu",
       "JOIN_CALL": "Entrar na chamada"
     },
+    "MESSAGE_SEARCH": {
+      "TOGGLE": "Buscar nesta conversa",
+      "PLACEHOLDER": "Buscar mensagens nesta conversa",
+      "COUNTER": "{current} de {total}",
+      "SEARCHING": "Buscando…",
+      "NO_RESULTS": "Nenhum resultado",
+      "NO_RESULTS_LOADED": "Nenhum resultado nas mensagens carregadas",
+      "OLDER": "Resultado anterior (mais antigo)",
+      "NEWER": "Próximo resultado (mais recente)",
+      "CLOSE": "Fechar busca"
+    },
     "HEADER": {
       "RESOLVE_ACTION": "Resolver",
       "REOPEN_ACTION": "Reabrir",

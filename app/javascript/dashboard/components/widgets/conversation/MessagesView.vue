@@ -1,9 +1,10 @@
 <script>
-import { ref, provide, useTemplateRef } from 'vue';
+import { ref, provide, useTemplateRef, computed } from 'vue';
 import { useElementSize } from '@vueuse/core';
 // composable
 import { useLabelSuggestions } from 'dashboard/composables/useLabelSuggestions';
 import { useSnakeCase } from 'dashboard/composables/useTransformKeys';
+import { useConversationMessageSearch } from 'dashboard/composables/useConversationMessageSearch';
 
 // components
 import ReplyBox from './ReplyBox.vue';
@@ -12,6 +13,7 @@ import ConversationLabelSuggestion from './conversation/LabelSuggestion.vue';
 import Banner from 'dashboard/components/ui/Banner.vue';
 import Spinner from 'dashboard/components-next/spinner/Spinner.vue';
 import ResizableEditorWrapper from './ResizableEditorWrapper.vue';
+import MessageSearchBar from './MessageSearchBar.vue';
 
 // stores and apis
 import { mapGetters } from 'vuex';
@@ -45,6 +47,7 @@ export default {
     ConversationLabelSuggestion,
     Spinner,
     ResizableEditorWrapper,
+    MessageSearchBar,
   },
   mixins: [inboxMixin],
   setup() {
@@ -63,6 +66,10 @@ export default {
 
     provide('contextMenuElementTarget', conversationPanelRef);
 
+    // Busca dentro da conversa (estado criado no ConversationBox).
+    const messageSearch = useConversationMessageSearch();
+    const isMessageSearchOpen = computed(() => !!messageSearch?.isOpen.value);
+
     return {
       captainTasksEnabled,
       getLabelSuggestions,
@@ -73,6 +80,7 @@ export default {
       topBannerRef,
       containerHeight,
       topBannerHeight,
+      isMessageSearchOpen,
     };
   },
   data() {
@@ -430,6 +438,23 @@ export default {
       this.fetchPreviousMessages(e.target.scrollTop);
     },
 
+    // Navegação da busca: mesmo alvo do SCROLL_TO_MESSAGE (id `message<id>`),
+    // mas centralizado e sem marcar como lido nem cair no scrollToBottom.
+    scrollToSearchMatch(messageId) {
+      this.$nextTick(() => {
+        const messageElement = this.conversationPanel?.querySelector(
+          `#message${messageId}`
+        );
+        if (!messageElement) return;
+        this.isProgrammaticScroll = true;
+        messageElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    },
+    // Mesma carga do scroll infinito (com as mesmas guardas e o ajuste de
+    // scroll), forçando o "está no topo".
+    loadOlderMessagesForSearch() {
+      return this.fetchPreviousMessages(0);
+    },
     makeMessagesRead() {
       this.$store.dispatch('markMessagesRead', { id: this.currentChat.id });
     },
@@ -467,6 +492,13 @@ export default {
         color-scheme="alert"
         class="mx-2 mt-2 overflow-hidden rounded-lg"
         :banner-message="$t('CONVERSATION.OLD_INSTAGRAM_INBOX_REPLY_BANNER')"
+      />
+      <MessageSearchBar
+        v-if="isMessageSearchOpen"
+        :messages="getMessages"
+        :all-messages-loaded="listLoadingStatus"
+        :load-older-messages="loadOlderMessagesForSearch"
+        @navigate="scrollToSearchMatch"
       />
     </div>
     <MessageList

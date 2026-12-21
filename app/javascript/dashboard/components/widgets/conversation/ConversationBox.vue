@@ -4,6 +4,7 @@ import ConversationHeader from './ConversationHeader.vue';
 import DashboardAppFrame from '../DashboardApp/Frame.vue';
 import EmptyState from './EmptyState/EmptyState.vue';
 import MessagesView from './MessagesView.vue';
+import { provideConversationMessageSearch } from 'dashboard/composables/useConversationMessageSearch';
 
 export default {
   components: {
@@ -30,6 +31,12 @@ export default {
       type: Boolean,
       default: true,
     },
+  },
+  setup() {
+    // Busca dentro da conversa: compartilhada entre a lupa do cabeçalho, a
+    // barra no MessagesView e o destaque nas bolhas.
+    const messageSearch = provideConversationMessageSearch();
+    return { messageSearch };
   },
   data() {
     return { activeIndex: 0 };
@@ -69,6 +76,8 @@ export default {
     'currentChat.id'() {
       this.fetchLabels();
       this.activeIndex = 0;
+      // O termo e o resultado atual são da conversa anterior.
+      this.messageSearch.close();
     },
   },
   mounted() {

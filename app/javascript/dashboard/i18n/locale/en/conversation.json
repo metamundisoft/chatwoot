@@ -97,6 +97,17 @@
       "TRANSCRIPT_SHOW_MORE": "Show more",
       "TRANSCRIPT_SHOW_LESS": "Show less"
     },
+    "MESSAGE_SEARCH": {
+      "TOGGLE": "Search in this conversation",
+      "PLACEHOLDER": "Search messages in this conversation",
+      "COUNTER": "{current} of {total}",
+      "SEARCHING": "Searching…",
+      "NO_RESULTS": "No results",
+      "NO_RESULTS_LOADED": "No results in loaded messages",
+      "OLDER": "Previous result (older)",
+      "NEWER": "Next result (newer)",
+      "CLOSE": "Close search"
+    },
     "HEADER": {
       "RESOLVE_ACTION": "Resolve",
       "REOPEN_ACTION": "Reopen",
