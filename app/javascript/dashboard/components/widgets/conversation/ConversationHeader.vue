@@ -16,6 +16,8 @@ import { useInbox } from 'dashboard/composables/useInbox';
 import { useAlert } from 'dashboard/composables';
 import { useI18n } from 'vue-i18n';
 import { copyTextToClipboard } from 'shared/helpers/clipboard';
+import NextButton from 'dashboard/components-next/button/Button.vue';
+import { useConversationMessageSearch } from 'dashboard/composables/useConversationMessageSearch';
 
 const props = defineProps({
   chat: {
@@ -34,6 +36,8 @@ const route = useRoute();
 const conversationHeader = ref(null);
 const { width } = useElementSize(conversationHeader);
 const { isAWebWidgetInbox } = useInbox();
+// null quando o cabeçalho é usado fora do ConversationBox: sem lupa.
+const messageSearch = useConversationMessageSearch();
 
 const currentChat = computed(() => store.getters.getSelectedChat);
 const accountId = computed(() => store.getters.getCurrentAccountId);
@@ -174,6 +178,20 @@ const copyConversationId = async () => {
         class="hidden md:flex"
       />
       <ConversationCallButton :inbox="inbox" :chat="currentChat" />
+      <NextButton
+        v-if="messageSearch"
+        v-tooltip="$t('CONVERSATION.MESSAGE_SEARCH.TOGGLE')"
+        size="sm"
+        variant="ghost"
+        color="slate"
+        icon="i-lucide-search"
+        class="rounded-md hover:bg-n-alpha-2"
+        :class="{ 'bg-n-alpha-2': messageSearch.isOpen.value }"
+        :aria-label="$t('CONVERSATION.MESSAGE_SEARCH.TOGGLE')"
+        :aria-pressed="messageSearch.isOpen.value"
+        data-test-id="message-search-toggle"
+        @click="messageSearch.toggle()"
+      />
       <MoreActions :conversation-id="currentChat.id" />
     </div>
   </div>
